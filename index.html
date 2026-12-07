@@ -3670,5 +3670,122 @@ window.__w1={ showUnlock:showUnlock, musicOn:musOn, musState:function(){ return 
 }catch(e){ try{ console.warn('w1',e); }catch(_){} } })();
 </script>
 
+
+<!-- Idea 25 (2026-12-07) Draft-a-Ridge Notebook (additive, dr- prefixed) -->
+<style id="dr-style">
+#dr-ridge{flex-basis:100%;border-top:1px solid rgba(255,209,102,.25);padding-top:8px;margin-top:2px;font-size:.92rem}
+#dr-ridge .dr-cards{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#dr-ridge .dr-card{flex:1 1 150px;text-align:left;min-height:44px;padding:8px 12px;border-radius:10px;cursor:pointer;background:rgba(255,255,255,.06);color:#f2ead8;border:1px solid rgba(255,209,102,.35)}
+#dr-ridge .dr-card.dr-on{border:2px solid #ffd166;font-weight:700}
+#dr-ridge .dr-card small{display:block;font-weight:400;opacity:.9;margin-top:4px;line-height:1.4}
+#dr-ridge button.dr-read{min-height:40px;padding:8px 12px;border-radius:10px;cursor:pointer;margin:4px 4px 0 0}
+#dr-line,#dr-book{margin-top:8px;line-height:1.5}
+#dr-overlay{position:absolute;inset:0;pointer-events:none;z-index:29;overflow:hidden}
+#dr-overlay .dr-fog{position:absolute;left:-10%;width:120%;height:20%;background:radial-gradient(ellipse at center,rgba(225,228,235,.30),rgba(225,228,235,0) 70%)}
+</style>
+<script id="dr-script">
+(function(){
+"use strict";
+/* DRAFT-A-RIDGE NOTEBOOK (Idea 25, 2026-12-07): the Daily Target briefing
+   offers ONE of three ridge cards to draft for the day. The drafted ridge
+   sets the shot's BACKDROP (a CSS-only tint/silhouette layer over the
+   range while playing) and its WIND FAMILY, applied through the game's
+   EXISTING wind behaviour only: at the start of each round of a match,
+   the round's starting wind (the same global wind the HUD, flag and
+   drift math already use) is shaped once by the family —
+     pine = sheltered: the starting wind is pulled toward calm;
+     rock = steady push: the starting wind is strengthened, same direction;
+     mist = shifting: the starting wind may swing to a new direction.
+   No new wind system, NO numeric wind readout is added by this feature,
+   and there is no breath mechanic (the game's steadiness is untouched).
+   Scoring, target lifetimes, prices and swipe aiming are untouched.
+   The wind-reading notebook lives under the NEW key
+   longshotridge.notebook.v1 and records, PER RIDGE, the player's own
+   reads (a qualitative read + optional note, logged from the briefing)
+   and match tallies (plays, shots, best score), so what a player learns
+   about a ridge carries between days. No existing key changes meaning. */
+var DR_KEY='longshotridge.notebook.v1';
+var DR_RIDGES={
+  pine:{ id:'pine', icon:'\uD83C\uDF32', name:'Pine Ridge', backdrop:'Pine-dark backdrop — deep green shadow along the skyline.', family:'Sheltering gusts — the pines break the air, so rounds tend to open calmer, with bursts between.', tint:'linear-gradient(180deg,rgba(10,38,22,.34),rgba(10,38,22,0) 42%,rgba(6,26,14,.22))' },
+  rock:{ id:'rock', icon:'\uD83E\uDEA8', name:'Rock Ridge', backdrop:'Bare rock backdrop — warm grey stone, hard light.', family:'A steady push off the rock face — rounds tend to open with a firmer, honest wind that holds its direction.', tint:'linear-gradient(180deg,rgba(74,60,44,.30),rgba(74,60,44,0) 42%,rgba(50,40,28,.20))' },
+  mist:{ id:'mist', icon:'\uD83C\uDF2B\uFE0F', name:'Mist Ridge', backdrop:'Mist backdrop — pale fog bands drifting across the field.', family:'Shifting light airs — rounds can open with the wind swung a different way than the last one. Read the flag every time.', tint:'linear-gradient(180deg,rgba(200,208,220,.26),rgba(200,208,220,.05) 45%,rgba(180,190,205,.18))' }
+};
+var DR_READS=['Flag steady, one way','Bursts between calms','Shifting — hard to call'];
+function drDayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function drLoad(){ try{ var v=JSON.parse(localStorage.getItem(DR_KEY)||'null'); if(v&&typeof v==='object'){ if(!v.ridges||typeof v.ridges!=='object') v.ridges={}; if(!v.draft||typeof v.draft!=='object') v.draft=null; if(!Array.isArray(v.reads)) v.reads=[]; return v; } }catch(e){} return {v:1, draft:null, ridges:{}, reads:[]}; }
+function drSave(d){ try{ localStorage.setItem(DR_KEY, JSON.stringify(d)); return true; }catch(e){ return false; } }
+function drDraft(){ var d=drLoad(); if(d.draft && d.draft.date===drDayStr() && DR_RIDGES[d.draft.ridge]) return d.draft.ridge; return null; }
+function drRidgeRec(d, id){ if(!d.ridges[id]) d.ridges[id]={plays:0, shots:0, best:0, days:0, lastDay:''}; return d.ridges[id]; }
+var bar=document.getElementById('ba-long-bar'); if(!bar) return;
+var cv=document.getElementById('cv'); var host=cv?cv.parentElement:null;
+if(host && getComputedStyle(host).position==='static') host.style.position='relative';
+var overlay=document.createElement('div'); overlay.id='dr-overlay'; overlay.hidden=true;
+overlay.innerHTML='<div class="dr-fog" style="top:16%"></div><div class="dr-fog" style="top:52%"></div>';
+if(host) host.appendChild(overlay);
+var box=document.createElement('div'); box.id='dr-ridge';
+box.innerHTML='<div><b>\uD83C\uDFD4\uFE0F Draft-a-Ridge</b> \u2014 Daily Target briefing: draft ONE ridge for today. It sets your backdrop and wind family; your notebook (below) keeps what you learn on each ridge.</div>';
+var cards=document.createElement('div'); cards.className='dr-cards'; box.appendChild(cards);
+var line=document.createElement('div'); line.id='dr-line'; box.appendChild(line);
+var readRow=document.createElement('div'); readRow.id='dr-readrow'; box.appendChild(readRow);
+var book=document.createElement('div'); book.id='dr-book'; box.appendChild(book);
+bar.appendChild(box);
+function drRender(){
+  var chosen=drDraft(), d=drLoad();
+  cards.innerHTML='';
+  Object.keys(DR_RIDGES).forEach(function(id){
+    var r=DR_RIDGES[id], rec=d.ridges[id];
+    var b=document.createElement('button'); b.type='button'; b.className='dr-card'+(chosen===id?' dr-on':'');
+    b.innerHTML=r.icon+' <b>'+r.name+'</b>'+(chosen===id?' \u2713 drafted today':'')+'<small>'+r.backdrop+'</small><small>Wind family: '+r.family+'</small>'+(rec?('<small>Notebook: '+rec.plays+' match'+(rec.plays===1?'':'es')+' \u00B7 best score '+rec.best+' \u00B7 seen on '+rec.days+' day'+(rec.days===1?'':'s')+'</small>'):'<small>Notebook: no matches logged on this ridge yet.</small>');
+    b.addEventListener('click', function(){ var dd=drLoad(); dd.draft={date:drDayStr(), ridge:id}; drSave(dd); drRender(); drApplyBackdrop(); });
+    cards.appendChild(b);
+  });
+  line.textContent=chosen?('Today\u2019s ridge: '+DR_RIDGES[chosen].name+'. '+DR_RIDGES[chosen].family):'No ridge drafted yet today \u2014 tap a card above. Undrafted, the Daily Target plays exactly as before.';
+  readRow.innerHTML='';
+  if(chosen){
+    var lab=document.createElement('div'); lab.textContent='\uD83D\uDCD3 Log a read on '+DR_RIDGES[chosen].name+' (what the flag, grass and dust told you):'; readRow.appendChild(lab);
+    DR_READS.forEach(function(rd){
+      var rb=document.createElement('button'); rb.type='button'; rb.className='dr-read'; rb.textContent=rd;
+      rb.addEventListener('click', function(){ var dd=drLoad(); dd.reads.push({date:drDayStr(), ridge:chosen, read:rd, at:new Date().toISOString()}); while(dd.reads.length>60) dd.reads.shift(); drSave(dd); drRender(); });
+      readRow.appendChild(rb);
+    });
+  }
+  var mine=d.reads.slice().reverse().slice(0,6);
+  book.innerHTML='<b>\uD83D\uDCD3 Wind-Reading Notebook</b> \u2014 your reads carry between days.'+(mine.length?('<br>'+mine.map(function(e){ return e.date+' \u00B7 '+DR_RIDGES[e.ridge].name+': \u201C'+e.read+'\u201D'; }).join('<br>')):'<br>No reads logged yet \u2014 draft a ridge and log what the ridge tells you.');
+}
+function drApplyBackdrop(){
+  var chosen=drDraft(), playing=false; try{ playing=(window.state==='play'); }catch(e){}
+  if(chosen && playing){ overlay.style.background=DR_RIDGES[chosen].tint; overlay.hidden=false; }
+  else overlay.hidden=true;
+}
+function drShapeWind(){
+  var chosen=drDraft(); if(!chosen) return;
+  try{
+    if(window.teachActive || window.practiceActive) return;
+    var w=window.wind|0; if(w===0) return;
+    if(chosen==='pine'){ var a=Math.max(1, Math.abs(w)-2); window.wind=(w<0?-a:a); }
+    else if(chosen==='rock'){ var b=Math.min(9, Math.abs(w)+2); window.wind=(w<0?-b:b); }
+    else if(chosen==='mist'){ var m=w + (Math.random()<0.5?-3:3); if(m===0) m=2; window.wind=Math.max(-9, Math.min(9, m)); }
+  }catch(e){}
+}
+var drPrevState='', drLastRound=-1, drMatchCounted=false;
+setInterval(function(){
+  var st='', rd=-1; try{ st=window.state||''; rd=window.round|0; }catch(e){}
+  if(st==='play' && drPrevState!=='play'){ drMatchCounted=false; drLastRound=-1; }
+  if(st==='play' && rd!==drLastRound){ drLastRound=rd; drShapeWind(); }
+  if(drPrevState==='play' && st==='over' && !drMatchCounted){
+    drMatchCounted=true;
+    var chosen=drDraft();
+    if(chosen){ var d=drLoad(), rec=drRidgeRec(d, chosen), today=drDayStr();
+      rec.plays++; try{ rec.shots+=(window.shots|0); rec.best=Math.max(rec.best, window.score|0); }catch(e){}
+      if(rec.lastDay!==today){ rec.days++; rec.lastDay=today; }
+      drSave(d); drRender();
+    }
+  }
+  drPrevState=st; drApplyBackdrop();
+},300);
+window.__draftRidge={KEY:DR_KEY, load:drLoad, draft:drDraft, render:drRender, shapeWind:drShapeWind, RIDGES:DR_RIDGES};
+drRender();
+})();
+</script>
 </body>
 </html>
