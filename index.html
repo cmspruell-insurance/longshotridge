@@ -3797,7 +3797,7 @@ function drRender(){
     });
   }
   var mine=d.reads.slice().reverse().slice(0,6);
-  book.innerHTML='<b>\uD83D\uDCD3 Wind-Reading Notebook</b> \u2014 your reads carry between days.'+(mine.length?('<br>'+mine.map(function(e){ return e.date+' \u00B7 '+DR_RIDGES[e.ridge].name+': \u201C'+e.read+'\u201D'; }).join('<br>')):'<br>No reads logged yet \u2014 draft a ridge and log what the ridge tells you.');
+  book.innerHTML='<b>\uD83D\uDCD3 Wind-Reading Notebook</b> \u2014 your reads carry between days.'+(mine.length?('<br>'+mine.map(function(e){ return e.date+' \u00B7 '+(DR_RIDGES[e.ridge]||{name:e.ridge}).name+': \u201C'+e.read+'\u201D'; }).join('<br>')):'<br>No reads logged yet \u2014 draft a ridge and log what the ridge tells you.');
 }
 function drApplyBackdrop(){
   var chosen=drDraft(), playing=false; try{ playing=(window.state==='play'); }catch(e){}
