@@ -4194,5 +4194,95 @@ window.__lsDec10FieldNotes={ KEY:PREF_KEY, panel:panel, entries:collect, render:
 })();
 </script>
 
+
+<!-- DEC12 #28: Longshot Ridge Projectile-Speed (Gust) Practice Slider (additive; practice only, scored path forced x1) -->
+<style id="ls-dec12-style">
+#ls-dec12-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(148px + env(safe-area-inset-bottom));z-index:6500;width:min(430px,92vw);background:rgba(24,19,8,.94);border:2px solid rgba(255,209,102,.55);border-radius:14px;color:#f2ead8;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-family:inherit}
+#ls-dec12-panel h3{margin:0 0 2px;font-size:.98rem}
+#ls-dec12-panel p{margin:0 0 6px;font-size:.8rem;opacity:.88}
+#ls-dec12-panel .ls-dec12-row{display:flex;align-items:center;gap:10px}
+#ls-dec12-panel input[type="range"]{flex:1;min-height:36px;accent-color:#ffd166}
+#ls-dec12-val{font-weight:800;color:#ffe9a8;min-width:52px;text-align:right}
+</style>
+<script id="ls-dec12-script">
+(function(){
+'use strict';
+/* Longshot Ridge — Gust Speed Practice Slider (Dec 12, idea #28).
+   In PRACTICE only (the Zeroing Range, window.practiceActive — the mode
+   the Daily Target bar sends you to learn today's wind read), a slider
+   scales the wind's DRIFT effect on practice shots from 0.3x to 1x, so a
+   shooter can learn the read slowly and raise the speed themselves.
+   Implementation: this module wraps the game's real windDriftPx(wind,
+   dist) — the exact function the shot resolution in fire() calls with
+   effWind()*curRifle().wind — and scales its wind argument, which is
+   linear in the result. The gate is read AT CALL TIME: the effective
+   multiplier is the stored practice preference ONLY while
+   window.practiceActive is true; in every other state (any scored /
+   official shot: matches, Daily Target, story, contracts) it is forced
+   to exactly 1, so the scored path is byte-for-byte the game's own
+   drift. The slider panel is shown and enabled only in practice; the
+   moment practice ends it is hidden and disabled. HUD wind readouts,
+   effWind(), gusts, scoring and saves are never touched — the only
+   storage is this module's own preference key. */
+var KEY='longshotridge.dec12.gustspeed.v1';
+var MARKER='ls-dec12-gustslider';
+function loadPref(){
+  try{ var d=JSON.parse(localStorage.getItem(KEY)||'null'); if(d && typeof d.mult==='number') return clamp(d.mult); }catch(e){}
+  return 0.6;
+}
+function clamp(m){ m=Number(m); if(!isFinite(m)) return 1; return Math.min(1, Math.max(0.3, Math.round(m*100)/100)); }
+function savePref(m){ try{ localStorage.setItem(KEY, JSON.stringify({ mult:clamp(m) })); }catch(e){} }
+var pref=loadPref();
+function inPractice(){ try{ return !!window.practiceActive; }catch(e){ return false; } }
+function effectiveMult(){ return inPractice() ? clamp(pref) : 1; }
+
+var origDrift=(typeof window.windDriftPx==='function') ? window.windDriftPx : null;
+if(origDrift){
+  window.windDriftPx=function(wind, distM){
+    var m=effectiveMult();
+    if(m===1) return origDrift(wind, distM);
+    return origDrift(wind*m, distM);
+  };
+}
+
+var panel=document.createElement('div');
+panel.id='ls-dec12-panel';
+panel.setAttribute('data-dec12-gustslider','1');
+panel.hidden=true;
+panel.innerHTML='<h3>💨 Gust Speed — practice only</h3>'+
+  '<p>Slows the wind\u2019s drift on practice shots so you can learn the read, then raise it yourself. Scored shots always fly at full wind (\u00d71.00).</p>'+
+  '<div class="ls-dec12-row"><span aria-hidden="true">🐢</span>'+
+  '<input type="range" id="ls-dec12-range" min="30" max="100" step="5" aria-label="Gust speed for practice shots, percent of full wind drift">'+
+  '<span aria-hidden="true">💨</span><span id="ls-dec12-val"></span></div>';
+document.body.appendChild(panel);
+var slider=panel.querySelector('#ls-dec12-range');
+var val=panel.querySelector('#ls-dec12-val');
+function render(){
+  var p=inPractice();
+  panel.hidden=!p;
+  if(slider){ slider.disabled=!p; slider.value=String(Math.round(clamp(pref)*100)); }
+  if(val) val.textContent='\u00d7'+clamp(pref).toFixed(2);
+  panel.setAttribute('data-effective-mult', String(effectiveMult()));
+}
+if(slider){
+  slider.addEventListener('input', function(){
+    pref=clamp((Number(slider.value)||100)/100);
+    savePref(pref);
+    render();
+  });
+}
+setInterval(render, 200);
+render();
+window.__lsDec12Gust={ key:KEY, marker:MARKER,
+  pref:function(){ return clamp(pref); },
+  setPref:function(m){ pref=clamp(m); savePref(pref); render(); return clamp(pref); },
+  effectiveMult:effectiveMult,
+  inPractice:inPractice,
+  slider:slider, panel:panel,
+  drift:function(wind, distM){ return window.windDriftPx(wind, distM); },
+  origDrift:origDrift };
+})();
+</script>
+
 </body>
 </html>
